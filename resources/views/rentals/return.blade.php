@@ -66,7 +66,7 @@
                     <span class="amount" id="total">@rupiah($rental->total_harga + $denda['denda'])</span>
                 </div>
                 <p class="cell-sub" style="margin: 12px 0 0;">
-                    Denda per hari = total harga sewa harian (@rupiah($rental->rentalItems->sum('harga_per_hari'))).
+                    Denda per hari = @rupiah($dendaPerHari) (mobil 150% dari tarif harian, motor 100%).
                 </p>
 
                 <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 20px;"
@@ -82,14 +82,14 @@
     (function () {
         const input = document.getElementById('tanggal_dikembalikan');
         const jatuhTempo = new Date(@json($rental->tanggal_kembali));
-        const hargaHarian = {{ (int) $rental->rentalItems->sum('harga_per_hari') }};
+        const dendaPerHari = {{ (int) $dendaPerHari }};
         const biayaSewa = {{ (int) $rental->total_harga }};
         const rupiah = (n) => 'Rp ' + n.toLocaleString('id-ID');
 
         function hitung() {
             const kembali = new Date(input.value);
             const telat = isNaN(kembali) ? 0 : Math.max(0, Math.round((kembali - jatuhTempo) / 86400000));
-            const denda = telat * hargaHarian;
+            const denda = telat * dendaPerHari;
 
             document.getElementById('hari-telat').textContent = telat + ' hari';
             document.getElementById('denda').textContent = rupiah(denda);

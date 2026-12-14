@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @php($status = $rental->statusTampil())
+@php($sisa = $rental->sisaTagihan())
 
 @section('title', 'Transaksi '.$rental->kode())
 @section('subtitle', 'Dicatat oleh '.$rental->user->name.' pada '.$rental->created_at->format('d/m/Y H:i'))
@@ -67,6 +68,72 @@
                     </table>
                 </div>
             </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Pembayaran</h2>
+                    <span class="badge badge-{{ $sisa === 0 ? 'dikembalikan' : 'disewa' }}">{{ $sisa === 0 ? 'Lunas' : 'Belum lunas' }}</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Waktu</th>
+                                <th>Metode</th>
+                                <th>Dicatat oleh</th>
+                                <th class="text-right">Jumlah</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($rental->payments as $p)
+                                <tr>
+                                    <td>{{ $p->created_at->format('d/m/Y H:i') }}</td>
+                                    <td>
+                                        <span class="cell-main">{{ $p->metode === 'cash' ? 'Tunai' : 'Transfer' }}</span>
+                                        @if ($p->referensi)<div class="cell-sub">Ref: {{ $p->referensi }}</div>@endif
+                                    </td>
+                                    <td>{{ $p->user->name }}</td>
+                                    <td class="text-right cell-main">@rupiah($p->jumlah)</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="4" class="text-muted">Belum ada pembayaran.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                @if ($sisa > 0)
+                    <div class="card-body">
+                        <form action="{{ route('payments.store', $rental->id) }}" method="POST">
+                            @csrf
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label for="metode">Metode</label>
+                                    <select name="metode" id="metode" class="select @error('metode') is-invalid @enderror">
+                                        <option value="cash" @selected(old('metode') === 'cash')>Tunai (Cash)</option>
+                                        <option value="transfer" @selected(old('metode') === 'transfer')>Transfer</option>
+                                    </select>
+                                    @error('metode')<span class="error-text">{{ $message }}</span>@enderror
+                                </div>
+                                <div class="form-group">
+                                    <label for="jumlah">Jumlah (Rp)</label>
+                                    <input type="number" name="jumlah" id="jumlah" min="1" max="{{ $sisa }}"
+                                           class="input @error('jumlah') is-invalid @enderror" value="{{ old('jumlah', $sisa) }}">
+                                    @error('jumlah')<span class="error-text">{{ $message }}</span>@enderror
+                                </div>
+                                <div class="form-group full">
+                                    <label for="referensi">Nomor referensi transfer</label>
+                                    <input type="text" name="referensi" id="referensi" maxlength="100"
+                                           class="input @error('referensi') is-invalid @enderror" value="{{ old('referensi') }}"
+                                           placeholder="Wajib diisi untuk transfer">
+                                    <span class="hint">Kosongkan jika membayar tunai.</span>
+                                    @error('referensi')<span class="error-text">{{ $message }}</span>@enderror
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary" style="margin-top: 16px;">Catat Pembayaran</button>
+                        </form>
+                    </div>
+                @endif
+            </div>
         </div>
 
         <div class="card sticky">
@@ -85,6 +152,10 @@
                     <span>Total bayar</span>
                     <span class="amount">@rupiah($rental->total_harga + $rental->denda)</span>
                 </div>
+                <ul class="lines" style="margin-top: 12px;">
+                    <li><span class="muted">Sudah dibayar</span><span>@rupiah($rental->totalDibayar())</span></li>
+                    <li><span class="muted">Sisa tagihan</span><span style="{{ $sisa > 0 ? 'color: var(--danger); font-weight: 700;' : '' }}">@rupiah($sisa)</span></li>
+                </ul>
 
                 @if ($status === 'terlambat')
                     <div class="alert alert-error" style="margin: 18px 0 0;">

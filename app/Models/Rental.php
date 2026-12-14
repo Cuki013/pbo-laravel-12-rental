@@ -28,6 +28,26 @@ class Rental extends Model
         return $this->hasMany(RentalItem::class);
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function totalTagihan(): int
+    {
+        return (int) ($this->total_harga + $this->denda);
+    }
+
+    public function totalDibayar(): int
+    {
+        return (int) $this->payments->sum('jumlah');
+    }
+
+    public function sisaTagihan(): int
+    {
+        return max(0, $this->totalTagihan() - $this->totalDibayar());
+    }
+
     /**
      * Status untuk ditampilkan: 'terlambat' kalau masih disewa tapi sudah lewat tanggal kembali.
      */

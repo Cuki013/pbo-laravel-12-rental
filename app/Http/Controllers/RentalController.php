@@ -65,7 +65,7 @@ class RentalController extends Controller
 
     public function show(string $id)
     {
-        $rental = Rental::with(['customer', 'user', 'rentalItems.vehicle.vehicleType'])->findOrFail($id);
+        $rental = Rental::with(['customer', 'user', 'rentalItems.vehicle.vehicleType', 'payments.user'])->findOrFail($id);
         $lamaHari = $this->service->lamaHari($rental->tanggal_sewa, $rental->tanggal_kembali);
 
         return view('rentals.show', compact('rental', 'lamaHari'));
@@ -83,7 +83,11 @@ class RentalController extends Controller
         $hariIni = now()->toDateString();
         $denda = $this->service->hitungDenda($rental, $hariIni);
 
-        return view('rentals.return', compact('rental', 'hariIni', 'denda'));
+        // denda untuk 1 hari keterlambatan, dipakai pratinjau di browser
+        $besok = \Carbon\Carbon::parse($rental->tanggal_kembali)->addDay()->toDateString();
+        $dendaPerHari = $this->service->hitungDenda($rental, $besok)['denda'];
+
+        return view('rentals.return', compact('rental', 'hariIni', 'denda', 'dendaPerHari'));
     }
 
     public function processReturn(ReturnRentalRequest $request, string $id)

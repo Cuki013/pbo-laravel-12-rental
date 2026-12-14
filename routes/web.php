@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\RentalController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\VehicleController;
@@ -22,6 +23,7 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('rentals', RentalController::class)->only(['index', 'create', 'store', 'show']);
     Route::get('/rentals/{rental}/kembalikan', [RentalController::class, 'returnForm'])->name('rentals.return-form');
     Route::put('/rentals/{rental}/kembalikan', [RentalController::class, 'processReturn'])->name('rentals.return');
+    Route::post('/rentals/{rental}/pembayaran', [PaymentController::class, 'store'])->name('payments.store');
 
     // Master data
     Route::resource('vehicles', VehicleController::class);
