@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Domain\Vehicles\VehicleFactory;
 use App\Models\Rental;
 use App\Models\Vehicle;
 use Carbon\Carbon;
@@ -27,7 +28,8 @@ class RentalService
 
     /**
      * Hari terlambat & denda bila dikembalikan pada $tanggalDikembalikan.
-     * Denda per hari = total harga sewa per hari seluruh kendaraan dalam transaksi.
+     * Denda dihitung per kendaraan lewat objek domain (polymorphism):
+     * Car dan Motorcycle punya aturan denda masing-masing.
      *
      * @return array{hari_telat: int, denda: int}
      */
@@ -40,9 +42,18 @@ class RentalService
             ? (int) $jatuhTempo->diffInDays($dikembalikan, true)
             : 0;
 
+        $rental->loadMissing('rentalItems.vehicle.vehicleType');
+
+        $denda = 0;
+        foreach ($rental->rentalItems as $item) {
+            // harga yang tersimpan di transaksi dipakai, bukan harga kendaraan saat ini
+            $vehicle = VehicleFactory::fromModel($item->vehicle, (int) $item->harga_per_hari);
+            $denda += $vehicle->hitungDenda($hariTelat);
+        }
+
         return [
             'hari_telat' => $hariTelat,
-            'denda' => $hariTelat * (int) $rental->rentalItems->sum('harga_per_hari'),
+            'denda' => $denda,
         ];
     }
 
