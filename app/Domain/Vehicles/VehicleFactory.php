@@ -8,7 +8,7 @@ use App\Models\Vehicle as VehicleModel;
  * Materi 12 (Relasi objek & database): mengubah model Eloquent (data dari database)
  * menjadi objek domain (Car / Motorcycle) yang punya perilaku.
  */
-class VehicleFactory
+final class VehicleFactory
 {
     /**
      * @param  int|null  $tarif  tarif yang dipakai; kalau kosong pakai harga kendaraan saat ini

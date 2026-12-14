@@ -71,6 +71,15 @@
 
             <div class="card">
                 <div class="card-header">
+                    <h2 class="card-title">Struk</h2>
+                </div>
+                <div class="card-body">
+                    <pre style="margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: pre-wrap;">{{ $struk }}</pre>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
                     <h2 class="card-title">Pembayaran</h2>
                     <span class="badge badge-{{ $sisa === 0 ? 'dikembalikan' : 'disewa' }}">{{ $sisa === 0 ? 'Lunas' : 'Belum lunas' }}</span>
                 </div>

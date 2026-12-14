@@ -2,12 +2,10 @@
 
 namespace App\Exceptions;
 
-use Exception;
-
 /**
- * Materi 11 (Custom Exception): kesalahan proses bisnis pembayaran.
- * Dilempar oleh PaymentService / TransferPayment, ditangkap di PaymentController.
+ * Kesalahan proses pembayaran. Turunan RentalException, jadi ikut
+ * tertangkap oleh catch (RentalException $e).
  */
-class PaymentException extends Exception
+class PaymentException extends RentalException
 {
 }

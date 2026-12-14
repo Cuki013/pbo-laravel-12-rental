@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\RentalException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreRentalRequest;
 use App\Http\Requests\ReturnRentalRequest;
@@ -9,6 +10,7 @@ use App\Http\Resources\RentalResource;
 use App\Models\Rental;
 use App\Services\RentalService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Logika hitung harga, denda, dan perubahan status TIDAK ditulis ulang di sini.
@@ -75,7 +77,12 @@ class RentalController extends Controller
     {
         $data = $request->validated();
 
-        $rental = $this->service->buatSewa($data, $data['user_id']);
+        try {
+            $rental = $this->service->buatSewa($data, $data['user_id']);
+        } catch (RentalException $e) {
+            // RentalException diubah jadi 422 supaya respons API tetap sama seperti sebelumnya
+            throw ValidationException::withMessages(['vehicle_ids' => $e->getMessage()]);
+        }
 
         return (new RentalResource($rental->load(['customer', 'user', 'rentalItems.vehicle'])))
             ->response()
@@ -90,11 +97,15 @@ class RentalController extends Controller
     {
         $model = Rental::findOrFail($rental);
 
-        $hasil = $this->service->kembalikan(
-            $model,
-            $request->validated('tanggal_dikembalikan'),
-            $request->validated('perawatan_ids') ?? []
-        );
+        try {
+            $hasil = $this->service->kembalikan(
+                $model,
+                $request->validated('tanggal_dikembalikan'),
+                $request->validated('perawatan_ids') ?? []
+            );
+        } catch (RentalException $e) {
+            throw ValidationException::withMessages(['tanggal_dikembalikan' => $e->getMessage()]);
+        }
 
         return new RentalResource($hasil->load(['customer', 'user', 'rentalItems.vehicle']));
     }

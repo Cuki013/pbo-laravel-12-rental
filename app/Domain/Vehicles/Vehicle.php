@@ -11,6 +11,9 @@ use InvalidArgumentException;
  */
 abstract class Vehicle
 {
+    // Materi 10 (Static): penghitung milik class, bukan milik satu objek
+    private static int $jumlahDibuat = 0;
+
     // Materi 4 (Constructor): menyiapkan state objek saat dibuat
     public function __construct(
         protected string $nama,
@@ -18,6 +21,12 @@ abstract class Vehicle
         protected int $tarifPerHari
     ) {
         $this->setTarifPerHari($tarifPerHari);
+        self::$jumlahDibuat++;
+    }
+
+    public static function jumlahDibuat(): int
+    {
+        return self::$jumlahDibuat;
     }
 
     public function getNama(): string
@@ -44,8 +53,8 @@ abstract class Vehicle
         $this->tarifPerHari = $tarif;
     }
 
-    // Materi 3 (Method): proses bisnis, sama untuk semua jenis kendaraan
-    public function hitungSewa(int $hari): int
+    // Materi 10 (Final): rumus sewa sama untuk semua kendaraan, child class dilarang meng-override
+    final public function hitungSewa(int $hari): int
     {
         return $this->tarifPerHari * max(1, $hari);
     }

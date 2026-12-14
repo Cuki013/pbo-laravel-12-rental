@@ -5,9 +5,10 @@ namespace App\Services;
 use App\Domain\Vehicles\VehicleFactory;
 use App\Models\Rental;
 use App\Models\Vehicle;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use App\Exceptions\RentalAlreadyReturnedException;
+use App\Exceptions\VehicleNotAvailableException;
+use App\Traits\HasRentalPeriod;
 
 /**
  * Logika bisnis transaksi sewa. Dipisah dari Controller supaya:
@@ -16,15 +17,7 @@ use Illuminate\Validation\ValidationException;
  */
 class RentalService
 {
-    /**
-     * Lama sewa dalam hari. Sewa dan kembali di hari yang sama tetap dihitung 1 hari.
-     */
-    public function lamaHari(string $tanggalSewa, string $tanggalKembali): int
-    {
-        $hari = (int) Carbon::parse($tanggalSewa)->diffInDays(Carbon::parse($tanggalKembali), true);
-
-        return max(1, $hari);
-    }
+    use HasRentalPeriod; // lamaHari() dan hariTelat() berasal dari trait
 
     /**
      * Hari terlambat & denda bila dikembalikan pada $tanggalDikembalikan.
@@ -35,12 +28,7 @@ class RentalService
      */
     public function hitungDenda(Rental $rental, string $tanggalDikembalikan): array
     {
-        $jatuhTempo = Carbon::parse($rental->tanggal_kembali)->startOfDay();
-        $dikembalikan = Carbon::parse($tanggalDikembalikan)->startOfDay();
-
-        $hariTelat = $dikembalikan->greaterThan($jatuhTempo)
-            ? (int) $jatuhTempo->diffInDays($dikembalikan, true)
-            : 0;
+        $hariTelat = $this->hariTelat($rental->tanggal_kembali, $tanggalDikembalikan);
 
         $rental->loadMissing('rentalItems.vehicle.vehicleType');
 
@@ -72,9 +60,7 @@ class RentalService
 
             $tidakTersedia = $vehicles->where('status', '!=', 'tersedia');
             if ($tidakTersedia->isNotEmpty()) {
-                throw ValidationException::withMessages([
-                    'vehicle_ids' => 'Kendaraan berikut sudah tidak tersedia: '.$tidakTersedia->pluck('nama')->implode(', ').'.',
-                ]);
+                throw new VehicleNotAvailableException($tidakTersedia->pluck('nama')->implode(', '));
             }
 
             $lamaHari = $this->lamaHari($data['tanggal_sewa'], $data['tanggal_kembali']);
@@ -124,9 +110,7 @@ class RentalService
             $rental = Rental::lockForUpdate()->with('rentalItems.vehicle')->findOrFail($rental->id);
 
             if ($rental->status !== 'disewa') {
-                throw ValidationException::withMessages([
-                    'tanggal_dikembalikan' => 'Transaksi ini sudah dikembalikan sebelumnya.',
-                ]);
+                throw new RentalAlreadyReturnedException();
             }
 
             $denda = $this->hitungDenda($rental, $tanggalDikembalikan);

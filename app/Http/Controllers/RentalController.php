@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\RentalException;
 use App\Http\Requests\RentalRequest;
 use App\Http\Requests\ReturnRentalRequest;
 use App\Models\Customer;
 use App\Models\Rental;
 use App\Models\Vehicle;
+use App\Services\RentalReceipt;
 use App\Services\RentalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +59,11 @@ class RentalController extends Controller
 
     public function store(RentalRequest $request)
     {
-        $rental = $this->service->buatSewa($request->validated(), auth()->id());
+        try {
+            $rental = $this->service->buatSewa($request->validated(), auth()->id());
+        } catch (RentalException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('rentals.show', $rental->id)
             ->with('success', 'Transaksi sewa berhasil dibuat.');
@@ -68,7 +74,9 @@ class RentalController extends Controller
         $rental = Rental::with(['customer', 'user', 'rentalItems.vehicle.vehicleType', 'payments.user'])->findOrFail($id);
         $lamaHari = $this->service->lamaHari($rental->tanggal_sewa, $rental->tanggal_kembali);
 
-        return view('rentals.show', compact('rental', 'lamaHari'));
+        $struk = (new RentalReceipt($rental))->render();
+
+        return view('rentals.show', compact('rental', 'lamaHari', 'struk'));
     }
 
     public function returnForm(string $id)
@@ -94,11 +102,15 @@ class RentalController extends Controller
     {
         $rental = Rental::findOrFail($id);
 
-        $rental = $this->service->kembalikan(
-            $rental,
-            $request->validated('tanggal_dikembalikan'),
-            $request->validated('perawatan_ids') ?? [],
-        );
+        try {
+            $rental = $this->service->kembalikan(
+                $rental,
+                $request->validated('tanggal_dikembalikan'),
+                $request->validated('perawatan_ids') ?? [],
+            );
+        } catch (RentalException $e) {
+            return redirect()->route('rentals.show', $rental->id)->with('error', $e->getMessage());
+        }
 
         $pesan = 'Pengembalian berhasil diproses.';
         if ($rental->denda > 0) {
