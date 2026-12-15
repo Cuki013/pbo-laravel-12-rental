@@ -4,6 +4,13 @@ Aplikasi manajemen rental kendaraan berbasis **Laravel 12**, dibuat sebagai Fina
 
 Aplikasi ini mencatat armada kendaraan, pelanggan, dan transaksi sewa. Transaksinya **bukan sekadar** tabel master yang berelasi dengan tabel detail: setiap sewa menghitung biaya otomatis, mengubah status kendaraan, dan menghitung denda keterlambatan saat pengembalian. Semua langkahnya dijalankan dalam satu *database transaction*.
 
+Identitas Mahasiswa
+	
+Nama	[Bagus Prastio]
+NPM    	[2025606601013]
+Kelas	[A]
+Tema	Sistem Rental Kendaraan
+
 ## Fitur
 
 - **Autentikasi** login/logout berbasis session dengan dua role, `admin` dan `petugas`
@@ -17,6 +24,9 @@ Aplikasi ini mencatat armada kendaraan, pelanggan, dan transaksi sewa. Transaksi
 - **Dashboard** dengan grafik pendapatan 6 bulan, status armada, transaksi terlambat, dan kendaraan terpopuler
 - **Laporan transaksi** dengan filter periode dan status, bisa dicetak
 - **Seeder & Factory** data dummy bergaya Indonesia (20 kendaraan, 15 pelanggan, sekitar 40 transaksi tersebar 6 bulan)
+- Fitur unik:
+  **Denda bertingkat per jenis kendaraan**: mobil, pickup, dan minibus 150% dari tarif harian, motor 100%.
+  **Pembayaran fleksibel**: bisa dicicil, transfer wajib nomor referensi, dan jumlah dibatasi sampai sisa tagihan.
 
 ## Teknologi
 
@@ -148,8 +158,8 @@ tersedia ──────────► disewa ──────────
 ### 1. Clone repository
 
 ```bash
-git clone https://github.com/Neromie/app-rental.git
-cd app-rental
+git clone https://github.com/Cuki013/pbo-laravel-12-rental.git
+cd pbo-laravel-12-rental
 ```
 
 ### 2. Install dependency
@@ -267,3 +277,65 @@ Dikerjakan bertahap di branch `dev`, satu commit per tahap, lalu di-merge ke `ma
 | 6 | Login, role, middleware, transaksi sewa dan pengembalian |
 | 7 | REST API dengan API Resource |
 | 8 | Dashboard dan laporan yang mengonsumsi API internal |
+
+**Pemetaan Implementasi 14 Materi PBO**
+
+|No|        |Materi	                                    |Implementasi|	                               |Letak File|
+
+1-2	    Class & Object                      Lebih dari 5 class domain: Vehicle, Car,        app/Domain/Vehicles/, app/Services/
+                                            Motorcycle, VehicleFactory, CashPayment, 
+                                            TransferPayment, PaymentFactory, 
+                                            PaymentService, RentalReceipt,
+                                            RentalService
+                                            
+3	Property & Method                       Property nama, tarifPerHari;                    app/Domain/Vehicles/Vehicle.php
+                                            method hitungSewa(), hitungDenda(), 
+                                            jenis()
+
+4	Constructor & Destructor                __construct di Vehicle dan TransferPayment;     Vehicle.php, app/Services/Payments/TransferPayment.php,
+                                            __construct + __destruct di RentalReceipt       app/Services/RentalReceipt.php
+                                            (destructor menulis log)
+
+5	Encapsulation                          $platNomor private, $nama dan                    app/Domain/Vehicles/Vehicle.php
+                                           $tarifPerHari protected, getter dan setter 
+                                           dengan validasi (setTarifPerHari) 
+
+6	Inheritance                            Car dan Motorcycle meng-extends Vehicle          Car.php, Motorcycle.php
+
+7	Polymorphism                           Override hitungDenda() pada Car (150%) dan       Car.php, Motorcycle.php, app/Services/Payments/
+                                           Motorcycle (100%); CashPayment dan 
+                                           TransferPayment punya perilaku bayar() 
+                                           berbeda
+
+8	Abstraction                            abstract class Vehicle dengan method             Vehicle.php
+                                           abstract hitungDenda() dan jenis(); 
+                                           tidak bisa di-new
+
+9	Interface                              PaymentInterface diimplementasikan               app/Interfaces/PaymentInterface.php
+                                           CashPayment dan TransferPayment
+
+10	Static, Final, Trait                   Trait HasRentalPeriod (dipakai RentalService);   app/Traits/HasRentalPeriod.php, Vehicle.php, VehicleFactory.php
+                                           final hitungSewa(); final class VehicleFactory;
+                                           static pada VehicleFactory::fromModel(), 
+                                           PaymentFactory::make(), 
+                                           dan Vehicle::jumlahDibuat()
+
+11	Exception Handling                     Custom exception: RentalException (induk),       app/Exceptions/, RentalController.php, PaymentController.php
+                                           VehicleNotAvailableException, 
+                                           RentalAlreadyReturnedException, 
+                                           PaymentException; dilempar di service dan 
+                                           ditangkap dengan try-catch di controller
+
+12	Relasi Objek & Database                VehicleFactory::fromModel() mengubah model       app/Domain/Vehicles/VehicleFactory.php, app/Models/
+                                           Eloquent menjadi objek domain; 
+                                           relasi Eloquent hasMany dan belongsTo
+
+13	MVC & Service Layer                    Route -> Controller -> Service -> Model          routes/web.php, app/Http/Controllers/, app/Services/, resources/views/
+                                           -> View. Contoh: POST 
+                                           /rentals/{id}/pembayaran -> 
+                                           PaymentController -> PaymentService 
+                                           -> PaymentFactory -> Payment ->
+                                           rentals/show.blade.php
+
+14	Testing & Publikasi                    Unit test dan Feature test (php artisan test),   tests/
+                                           riwayat commit bertahap, README, video demo
