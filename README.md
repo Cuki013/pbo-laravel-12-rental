@@ -1,15 +1,17 @@
-# Rental Kendaraan
+# Sistem Rental Kendaraan
 
-Aplikasi manajemen rental kendaraan berbasis **Laravel 12**, dibuat sebagai Final Project mata kuliah Pemrograman Framework (opsi B: membuat aplikasi baru).
+Aplikasi web manajemen rental kendaraan (mobil dan motor) berbasis **Laravel 12**, dibuat sebagai **Tugas Besar Praktikum Pemrograman Berorientasi Objek (PBO) x Laravel**. Seluruh logika bisnis ditulis sebagai class PBO buatan sendiri (domain, interface, trait, exception, service), terpisah dari struktur bawaan Laravel.
 
-Aplikasi ini mencatat armada kendaraan, pelanggan, dan transaksi sewa. Transaksinya **bukan sekadar** tabel master yang berelasi dengan tabel detail: setiap sewa menghitung biaya otomatis, mengubah status kendaraan, dan menghitung denda keterlambatan saat pengembalian. Semua langkahnya dijalankan dalam satu *database transaction*.
+Aplikasi ini mencatat armada kendaraan, pelanggan, transaksi sewa, pengembalian, denda keterlambatan, dan pembayaran. Setiap sewa menghitung biaya otomatis, mengubah status kendaraan, dan menghitung denda saat pengembalian. Semua langkahnya dijalankan dalam satu *database transaction*.
 
-Identitas Mahasiswa
-	
-Nama	[Bagus Prastio]
-NPM    	[2025606601013]
-Kelas	[A]
-Tema	Sistem Rental Kendaraan
+## Identitas Mahasiswa
+
+| | |
+|---|---|
+| Nama | [BAGUS PRASTIO] |
+| NPM | [2025606601013] |
+| Kelas | [ A] |
+| Tema | Sistem Rental Kendaraan |
 
 ## Fitur
 
@@ -23,24 +25,24 @@ Tema	Sistem Rental Kendaraan
 - **REST API** untuk kendaraan, pelanggan, transaksi, dan statistik (dokumentasi di [`API.md`](API.md))
 - **Dashboard** dengan grafik pendapatan 6 bulan, status armada, transaksi terlambat, dan kendaraan terpopuler
 - **Laporan transaksi** dengan filter periode dan status, bisa dicetak
+- **Pembayaran** Cash dan Transfer (`PaymentInterface`), bisa dicicil, dengan sisa tagihan dan status lunas
+- **Struk** transaksi di halaman detail penyewaan
+- **Fitur unik:** denda bertingkat per jenis kendaraan (mobil, pickup, minibus 150% tarif harian, motor 100%) dan pembayaran fleksibel yang dibatasi sampai sisa tagihan
 - **Seeder & Factory** data dummy bergaya Indonesia (20 kendaraan, 15 pelanggan, sekitar 40 transaksi tersebar 6 bulan)
-- Fitur unik:
-  **Denda bertingkat per jenis kendaraan**: mobil, pickup, dan minibus 150% dari tarif harian, motor 100%.
-  **Pembayaran fleksibel**: bisa dicicil, transfer wajib nomor referensi, dan jumlah dibatasi sampai sisa tagihan.
 
 ## Teknologi
 
 | Komponen | Versi / Keterangan |
 |---|---|
-| PHP | 8.2 atau lebih baru |
-| Laravel | 12 |
-| Database | MySQL (lewat XAMPP) |
+| PHP | 8.2.12 (minimal 8.2) |
+| Laravel | 12.74.0 |
+| Database | MySQL [ISI VERSI] (lewat XAMPP) |
 | Tampilan | Blade + CSS custom (tanpa Tailwind/Bootstrap), font Plus Jakarta Sans |
-| Pengujian API | Postman |
+| Pengujian | PHPUnit (`php artisan test`), Postman untuk API |
 
 ## Struktur Database
 
-Enam tabel milik aplikasi (di luar tabel bawaan Laravel seperti `sessions`, `cache`, `jobs`):
+Tujuh tabel milik aplikasi (di luar tabel bawaan Laravel seperti `sessions`, `cache`, `jobs`):
 
 ```mermaid
 erDiagram
@@ -49,6 +51,8 @@ erDiagram
     rentals ||--|{ rental_items : "berisi"
     vehicles ||--o{ rental_items : "disewa di"
     vehicle_types ||--o{ vehicles : "mengelompokkan"
+    rentals ||--o{ payments : "dibayar lewat"
+    users ||--o{ payments : "mencatat"
 
     users {
         bigint id PK
@@ -97,6 +101,15 @@ erDiagram
         int harga_per_hari "snapshot"
         bigint subtotal
     }
+    payments {
+        bigint id PK
+        bigint rental_id FK
+        bigint user_id FK
+        string metode "cash, transfer"
+        bigint jumlah
+        string referensi "nullable"
+        string keterangan
+    }
 ```
 
 | Tabel | Peran |
@@ -107,6 +120,7 @@ erDiagram
 | `customers` | Master pelanggan |
 | `rentals` | Header transaksi: siapa menyewa, kapan, total, denda, status |
 | `rental_items` | Detail transaksi: kendaraan apa saja yang disewa |
+| `payments` | Riwayat pembayaran (tunai atau transfer) per transaksi |
 
 `rental_items.harga_per_hari` menyimpan salinan harga **saat transaksi dibuat**, supaya transaksi lama tidak ikut berubah kalau harga kendaraan dinaikkan.
 
@@ -114,7 +128,9 @@ erDiagram
 
 **Biaya sewa** = jumlah harga per hari seluruh kendaraan × lama sewa. Sewa dan kembali di hari yang sama tetap dihitung 1 hari.
 
-**Denda** = hari terlambat × jumlah harga per hari seluruh kendaraan dalam transaksi. Contoh: jatuh tempo 28/11, dikembalikan 30/11, harga Rp400.000/hari → telat 2 hari, denda Rp800.000.
+**Denda** dihitung per kendaraan lewat objek domain: hari terlambat × tarif per hari × pengali jenis (mobil, pickup, minibus 1,5; motor 1). Contoh: jatuh tempo 28/11, dikembalikan 30/11, telat 2 hari. Mobil Rp400.000/hari → denda Rp1.200.000; motor Rp100.000/hari → denda Rp200.000. Tarif yang dipakai adalah harga yang tersimpan saat transaksi dibuat.
+
+**Pembayaran:** tagihan = biaya sewa + denda. Pembayaran boleh dicicil; transfer wajib mengisi nomor referensi; jumlah tidak boleh melebihi sisa tagihan; transaksi yang sudah lunas tidak bisa dibayar lagi.
 
 **Alur status kendaraan:**
 
@@ -139,12 +155,40 @@ tersedia ──────────► disewa ──────────
 | Bagian | Lokasi | Keterangan |
 |---|---|---|
 | Logika transaksi | `app/Services/RentalService.php` | Hitung lama sewa, denda, buat sewa, proses pengembalian. Dipakai bersama oleh controller web **dan** API |
+| Domain (PBO) | `app/Domain/Vehicles/` | `Vehicle` (abstract), `Car`, `Motorcycle`, `VehicleFactory`; aturan sewa dan denda per jenis kendaraan |
+| Interface dan Trait | `app/Interfaces/`, `app/Traits/` | `PaymentInterface`, trait `HasRentalPeriod` |
+| Exception | `app/Exceptions/` | `RentalException` dan turunannya |
+| Pembayaran | `app/Services/PaymentService.php`, `app/Services/Payments/` | `CashPayment`, `TransferPayment`, `PaymentFactory` |
 | Validasi | `app/Http/Requests/` | Form Request per fitur; `Api/StoreRentalRequest` mewarisi `RentalRequest` dan menambah `user_id` |
 | Middleware | `app/Http/Middleware/CheckAdminRole.php` | Alias `admin`, didaftarkan di `bootstrap/app.php` |
 | API | `routes/api.php`, `app/Http/Controllers/Api/`, `app/Http/Resources/` | Response JSON dibentuk lewat API Resource |
 | Dashboard & Laporan | `DashboardController`, `ReportController` | Mengambil data dari API aplikasi sendiri lewat Laravel HTTP Client |
 
 `RentalService::buatSewa()` dan `kembalikan()` berjalan di dalam `DB::transaction()` dan memakai `lockForUpdate()`. Kalau satu langkah gagal, semua perubahan dibatalkan; kalau dua petugas memilih kendaraan yang sama bersamaan, hanya satu yang berhasil.
+
+## Pemetaan Implementasi 14 Materi PBO
+
+| No | Materi | Implementasi | Letak File |
+|---|---|---|---|
+| 1-2 | Class & Object | Lebih dari 5 class domain: `Vehicle`, `Car`, `Motorcycle`, `VehicleFactory`, `CashPayment`, `TransferPayment`, `PaymentFactory`, `PaymentService`, `RentalReceipt`, `RentalService` | `app/Domain/Vehicles/`, `app/Services/` |
+| 3 | Property & Method | Property `nama`, `tarifPerHari`; method `hitungSewa()`, `hitungDenda()`, `jenis()` | `app/Domain/Vehicles/Vehicle.php` |
+| 4 | Constructor & Destructor | `__construct` di `Vehicle` dan `TransferPayment`; `__construct` + `__destruct` di `RentalReceipt` (destructor menulis log) | `Vehicle.php`, `app/Services/Payments/TransferPayment.php`, `app/Services/RentalReceipt.php` |
+| 5 | Encapsulation | `$platNomor` private, `$nama` dan `$tarifPerHari` protected, getter dan setter dengan validasi (`setTarifPerHari`) | `app/Domain/Vehicles/Vehicle.php` |
+| 6 | Inheritance | `Car` dan `Motorcycle` meng-`extends` `Vehicle` | `Car.php`, `Motorcycle.php` |
+| 7 | Polymorphism | Override `hitungDenda()` pada `Car` (150%) dan `Motorcycle` (100%); `CashPayment` dan `TransferPayment` punya perilaku `bayar()` berbeda | `Car.php`, `Motorcycle.php`, `app/Services/Payments/` |
+| 8 | Abstraction | `abstract class Vehicle` dengan method abstract `hitungDenda()` dan `jenis()`; tidak bisa di-`new` | `Vehicle.php` |
+| 9 | Interface | `PaymentInterface` diimplementasikan `CashPayment` dan `TransferPayment` | `app/Interfaces/PaymentInterface.php` |
+| 10 | Static, Final, Trait | Trait `HasRentalPeriod` (dipakai `RentalService`); `final hitungSewa()`; `final class VehicleFactory`; `static` pada `VehicleFactory::fromModel()`, `PaymentFactory::make()`, dan `Vehicle::jumlahDibuat()` | `app/Traits/HasRentalPeriod.php`, `Vehicle.php`, `VehicleFactory.php` |
+| 11 | Exception Handling | Custom exception: `RentalException` (induk), `VehicleNotAvailableException`, `RentalAlreadyReturnedException`, `PaymentException`; dilempar di service dan ditangkap dengan `try-catch` di controller | `app/Exceptions/`, `RentalController.php`, `PaymentController.php` |
+| 12 | Relasi Objek & Database | `VehicleFactory::fromModel()` mengubah model Eloquent menjadi objek domain; relasi Eloquent `hasMany` dan `belongsTo` | `app/Domain/Vehicles/VehicleFactory.php`, `app/Models/` |
+| 13 | MVC & Service Layer | Route -> Controller -> Service -> Model -> View. Contoh: `POST /rentals/{id}/pembayaran` -> `PaymentController` -> `PaymentService` -> `PaymentFactory` -> `Payment` -> `rentals/show.blade.php` | `routes/web.php`, `app/Http/Controllers/`, `app/Services/`, `resources/views/` |
+| 14 | Testing & Publikasi | Unit test dan Feature test (`php artisan test`), riwayat commit bertahap, README, video demo | `tests/` |
+
+### Alur Singkat Proses Bisnis
+
+1. **Sewa**: `RentalController` -> `RentalService::buatSewa()` memeriksa ketersediaan (lempar `VehicleNotAvailableException` jika tidak tersedia), menghitung total, dan mengubah status kendaraan dalam satu transaksi database.
+2. **Pengembalian**: `RentalService::kembalikan()` -> `hitungDenda()` membuat objek domain lewat `VehicleFactory`, lalu memanggil `hitungDenda()` milik `Car` atau `Motorcycle` (polymorphism).
+3. **Pembayaran**: `PaymentService::bayar()` memilih class lewat `PaymentFactory`, lalu memanggil `bayar()` dari `PaymentInterface` tanpa peduli itu tunai atau transfer.
 
 ## Prasyarat
 
@@ -258,84 +302,28 @@ Semua akun memakai password `password`.
 | Dashboard, Penyewaan, Kendaraan, Pelanggan | Y | Y |
 | Jenis Kendaraan, Laporan | Y  |  N  (403) |
 
+## Menjalankan Test
+
+```bash
+php artisan test
+```
+
+Test memakai database sementara di memori (sqlite) sehingga data di `db_rental` tidak tersentuh. Cakupan: Unit test (`Vehicle`, `Car`, `Motorcycle`, pembayaran, trait, factory) dan Feature test (alur sewa, denda, pembayaran, hak akses, halaman).
+
 ## Dokumentasi Lain
 
 - [`API.md`](API.md) - seluruh endpoint REST API, contoh request/response, dan status code
 - [`DEMO.md`](DEMO.md) - skenario demo langkah demi langkah
 
-## Riwayat Pengerjaan
+## Riwayat Commit
 
-Dikerjakan bertahap di branch `dev`, satu commit per tahap, lalu di-merge ke `main`. Awalan commit `[P-n]` merujuk ke pertemuan yang materinya dipakai.
+Dikerjakan bertahap, satu commit per tahap (lihat `git log --oneline`).
 
 | Tahap | Isi |
 |---|---|
-| 1 | Inisialisasi project Laravel 12 |
-| 2 | Migration 6 tabel dan model Eloquent dengan relasi |
-| 3 | Seeder dan factory data rental |
-| 4 | Layout Blade, CRUD jenis kendaraan dan kendaraan |
-| 5 | CRUD pelanggan dengan pencarian dan validasi NIK |
-| 6 | Login, role, middleware, transaksi sewa dan pengembalian |
-| 7 | REST API dengan API Resource |
-| 8 | Dashboard dan laporan yang mengonsumsi API internal |
-
-**Pemetaan Implementasi 14 Materi PBO**
-
-|No|        |Materi	                                    |Implementasi|	                               |Letak File|
-
-1-2	    Class & Object                      Lebih dari 5 class domain: Vehicle, Car,        app/Domain/Vehicles/, app/Services/
-                                            Motorcycle, VehicleFactory, CashPayment, 
-                                            TransferPayment, PaymentFactory, 
-                                            PaymentService, RentalReceipt,
-                                            RentalService
-                                            
-3	Property & Method                       Property nama, tarifPerHari;                    app/Domain/Vehicles/Vehicle.php
-                                            method hitungSewa(), hitungDenda(), 
-                                            jenis()
-
-4	Constructor & Destructor                __construct di Vehicle dan TransferPayment;     Vehicle.php, app/Services/Payments/TransferPayment.php,
-                                            __construct + __destruct di RentalReceipt       app/Services/RentalReceipt.php
-                                            (destructor menulis log)
-
-5	Encapsulation                          $platNomor private, $nama dan                    app/Domain/Vehicles/Vehicle.php
-                                           $tarifPerHari protected, getter dan setter 
-                                           dengan validasi (setTarifPerHari) 
-
-6	Inheritance                            Car dan Motorcycle meng-extends Vehicle          Car.php, Motorcycle.php
-
-7	Polymorphism                           Override hitungDenda() pada Car (150%) dan       Car.php, Motorcycle.php, app/Services/Payments/
-                                           Motorcycle (100%); CashPayment dan 
-                                           TransferPayment punya perilaku bayar() 
-                                           berbeda
-
-8	Abstraction                            abstract class Vehicle dengan method             Vehicle.php
-                                           abstract hitungDenda() dan jenis(); 
-                                           tidak bisa di-new
-
-9	Interface                              PaymentInterface diimplementasikan               app/Interfaces/PaymentInterface.php
-                                           CashPayment dan TransferPayment
-
-10	Static, Final, Trait                   Trait HasRentalPeriod (dipakai RentalService);   app/Traits/HasRentalPeriod.php, Vehicle.php, VehicleFactory.php
-                                           final hitungSewa(); final class VehicleFactory;
-                                           static pada VehicleFactory::fromModel(), 
-                                           PaymentFactory::make(), 
-                                           dan Vehicle::jumlahDibuat()
-
-11	Exception Handling                     Custom exception: RentalException (induk),       app/Exceptions/, RentalController.php, PaymentController.php
-                                           VehicleNotAvailableException, 
-                                           RentalAlreadyReturnedException, 
-                                           PaymentException; dilempar di service dan 
-                                           ditangkap dengan try-catch di controller
-
-12	Relasi Objek & Database                VehicleFactory::fromModel() mengubah model       app/Domain/Vehicles/VehicleFactory.php, app/Models/
-                                           Eloquent menjadi objek domain; 
-                                           relasi Eloquent hasMany dan belongsTo
-
-13	MVC & Service Layer                    Route -> Controller -> Service -> Model          routes/web.php, app/Http/Controllers/, app/Services/, resources/views/
-                                           -> View. Contoh: POST 
-                                           /rentals/{id}/pembayaran -> 
-                                           PaymentController -> PaymentService 
-                                           -> PaymentFactory -> Payment ->
-                                           rentals/show.blade.php
-
-14	Testing & Publikasi                    Unit test dan Feature test (php artisan test),   tests/
-                                           riwayat commit bertahap, README, video demo
+| 1 | Base project rental kendaraan (dari Neromie/app-rental) |
+| 2 | Domain: `Vehicle` abstract, `Car`, `Motorcycle`, `VehicleFactory` (materi 1-8, 12) |
+| 3 | Pembayaran: `PaymentInterface`, Cash/Transfer, `PaymentService`, tabel `payments` (materi 7, 9) |
+| 4 | Trait, static/final, `RentalReceipt` (constructor-destructor), custom exception (materi 4, 10, 11) |
+| 5 | Unit test dan Feature test (materi 14) |
+| 6 | README, screenshot, dan video demo |
