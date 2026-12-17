@@ -314,16 +314,4 @@ Test memakai database sementara di memori (sqlite) sehingga data di `db_rental` 
 
 - [`API.md`](API.md) - seluruh endpoint REST API, contoh request/response, dan status code
 - [`DEMO.md`](DEMO.md) - skenario demo langkah demi langkah
-
-## Riwayat Commit
-
-Dikerjakan bertahap, satu commit per tahap (lihat `git log --oneline`).
-
-| Tahap | Isi |
-|---|---|
-| 1 | Base project rental kendaraan (dari Neromie/app-rental) |
-| 2 | Domain: `Vehicle` abstract, `Car`, `Motorcycle`, `VehicleFactory` (materi 1-8, 12) |
-| 3 | Pembayaran: `PaymentInterface`, Cash/Transfer, `PaymentService`, tabel `payments` (materi 7, 9) |
-| 4 | Trait, static/final, `RentalReceipt` (constructor-destructor), custom exception (materi 4, 10, 11) |
-| 5 | Unit test dan Feature test (materi 14) |
-| 6 | README, screenshot, dan video demo |
+- 
